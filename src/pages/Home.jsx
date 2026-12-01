@@ -14,6 +14,7 @@ import AboutSection from '../components/AboutSection';
 import AchievementsSection from '../components/AchievementsSection';
 import TrendingAnnouncementsSection from '../components/TrendingAnnouncementsSection';
 import FeaturedCoursesSection from '../components/FeaturedCoursesSection';
+import FreeDemoSection from '../components/FreeDemoSection';
 import ServicesSection from '../components/ServicesSection';
 import SocialLearningHub from '../components/SocialLearningHub';
 import GallerySection from './GallerySection';
@@ -61,6 +62,7 @@ const Home = () => {
       <AchievementsSection />
       <TrendingAnnouncementsSection />
       <FeaturedCoursesSection />
+      <FreeDemoSection />
     <MultiChartSection />
     <ServicesSection />
     <SocialLearningHub />
