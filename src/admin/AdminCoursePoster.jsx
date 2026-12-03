@@ -119,11 +119,7 @@ const AdminCoursePoster = () => {
         }
       } else {
         setUsingFallback(false);
-        if (!data || data.length === 0) {
-          setPosters(defaultAcademyPosters);
-        } else {
-          setPosters(data);
-        }
+        setPosters(data || []);
       }
     } catch (err) {
       console.warn('Error fetching posters:', err);
@@ -396,7 +392,8 @@ const AdminCoursePoster = () => {
 
     try {
       setLoading(true);
-      if (!usingFallback) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(posterId || ''));
+      if (!usingFallback && isUuid) {
         const { error } = await supabase
           .from('course_posters')
           .delete()

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { supabase } from '../supabaseClient';
-import { defaultAcademyPosters } from '../admin/AdminCoursePoster';
 
 const TrendingAnnouncementsSection = ({ id = 'latest-updates', className = '', onOpenAdmission = null }) => {
   const shouldReduceMotion = useReducedMotion();
@@ -36,26 +35,28 @@ const TrendingAnnouncementsSection = ({ id = 'latest-updates', className = '', o
           error = retryRes.error;
         }
 
-        if (!error && data && data.length > 0 && isMounted) {
+        if (!error && Array.isArray(data) && isMounted) {
           setManagedPosters(data);
         } else if (isMounted) {
-          // Check local fallback
+          // If Supabase query itself failed, check local cache without forcing fake defaults
           const stored = typeof window !== 'undefined' ? localStorage.getItem('asma_course_posters') : null;
           if (stored) {
             try {
               const parsed = JSON.parse(stored);
-              const active = parsed.filter((p) => p.status === 'published' && p.is_active !== false);
-              setManagedPosters(active.length > 0 ? active : defaultAcademyPosters);
+              const active = Array.isArray(parsed)
+                ? parsed.filter((p) => p.status === 'published' && p.is_active !== false)
+                : [];
+              setManagedPosters(active);
             } catch (_) {
-              setManagedPosters(defaultAcademyPosters);
+              setManagedPosters([]);
             }
           } else {
-            setManagedPosters(defaultAcademyPosters);
+            setManagedPosters([]);
           }
         }
       } catch (err) {
         console.warn('Error fetching course posters:', err);
-        if (isMounted) setManagedPosters(defaultAcademyPosters);
+        if (isMounted) setManagedPosters([]);
       } finally {
         if (isMounted) setPostersLoaded(true);
       }
