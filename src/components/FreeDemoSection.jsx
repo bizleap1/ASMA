@@ -320,8 +320,14 @@ const FreeDemoSection = () => {
           </motion.p>
         </div>
 
-        {/* 6-Video Grid: 2 columns on mobile, 3x2 grid on desktop */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 lg:gap-6">
+        {/* Video Grid: balanced single-feature or 2-col mobile / 3-col desktop */}
+        <div
+          className={
+            FREE_DEMO_VIDEOS.length === 1
+              ? 'grid grid-cols-1 w-full'
+              : 'grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 lg:gap-6'
+          }
+        >
           {FREE_DEMO_VIDEOS.map((video, idx) => (
             <motion.button
               key={video.id}

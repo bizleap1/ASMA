@@ -16,13 +16,13 @@ const ServicesSection = () => {
   const easeOut = [0.16, 1, 0.3, 1];
   const vp = { once: true, amount: 0.15 };
 
-  // Featured 3 services with authentic ASMA financial visual assets
+  // Featured 3 services matching the Services page photography
   const featuredService = {
     id: "share-market-training",
     title: "Share Market Training",
     category: "Education & Mentorship",
     desc: "Structured classroom and live-market mentorship covering price action, technical analysis, and disciplined execution.",
-    image: "/live-market-training.webp",
+    image: "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=800&q=80",
     highlights: ["Live Market Practice", "Technical & Options Analysis", "Lifetime Mentor Support"]
   };
 
@@ -32,14 +32,14 @@ const ServicesSection = () => {
       title: "Stock Investment Guidance",
       category: "Equity Advisory",
       desc: "Fundamental equity research and disciplined stock selection strategies for long-term compound wealth creation.",
-      image: "/1-percent-rule.webp"
+      image: "https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?auto=format&fit=crop&w=800&q=80"
     },
     {
       id: "mutual-fund-investment",
       title: "Mutual Fund Investment",
       category: "Portfolio Planning",
       desc: "Systematic investment planning (SIP) and tailored fund allocations aligned with your financial milestones.",
-      image: "/asma-philosophy.webp"
+      image: "https://images.unsplash.com/photo-1579532537598-459ecdaf39cc?auto=format&fit=crop&w=800&q=80"
     }
   ];
 
@@ -116,8 +116,8 @@ const ServicesSection = () => {
               to={`/service/${featuredService.id}`}
               className="group bg-white rounded-[6px] border border-black/8 hover:border-[#063925]/30 overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(6,57,37,0.06)] transition-all duration-[240ms] ease-out flex flex-col h-full"
             >
-              {/* Image Container - Subtle 1.02 hover zoom, overflow clipped */}
-              <div className="relative aspect-[16/9] sm:aspect-[16/9] lg:aspect-auto lg:h-[200px] xl:h-[215px] overflow-hidden bg-black/5 shrink-0">
+              {/* Image Container - Clean 16:9 / 16:10 ratio so chart is not squashed */}
+              <div className="relative aspect-[16/9] lg:aspect-[16/10] overflow-hidden bg-black/5 shrink-0">
                 <img
                   src={featuredService.image}
                   alt={featuredService.title}
@@ -177,8 +177,8 @@ const ServicesSection = () => {
             </Link>
           </motion.div>
 
-          {/* Right Column: Two Stacked Cards (Fade-up 14px, 550ms staggered) */}
-          <div className="lg:col-span-5 flex flex-col gap-4 lg:gap-4.5 justify-between">
+          {/* Right Column: Two Equal-Height Stacked Cards */}
+          <div className="lg:col-span-5 grid grid-cols-1 lg:grid-rows-2 gap-4 lg:gap-5 h-full">
             {secondaryServices.map((service, idx) => (
               <motion.div
                 key={service.id}
@@ -190,24 +190,24 @@ const ServicesSection = () => {
                   delay: isMobile ? 0.05 : (idx === 0 ? 0.34 : 0.44),
                   ease: easeOut
                 }}
-                className="flex-1 flex flex-col"
+                className="h-full flex flex-col"
               >
                 <Link
                   to={`/service/${service.id}`}
                   className="group bg-white rounded-[6px] border border-black/8 hover:border-[#063925]/30 overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(6,57,37,0.06)] transition-all duration-[240ms] ease-out flex flex-col sm:flex-row h-full"
                 >
-                  {/* Thumbnail Image - Subtle 1.02 hover zoom, overflow clipped */}
-                  <div className="w-full sm:w-[36%] lg:w-[36%] aspect-[16/9] sm:aspect-auto relative overflow-hidden bg-black/5 shrink-0">
+                  {/* Thumbnail Image - Balanced ~4:3/landscape proportion, never stretches card */}
+                  <div className="w-full sm:w-[42%] aspect-[16/10] sm:aspect-auto sm:min-h-[180px] relative overflow-hidden bg-black/5 shrink-0">
                     <img
                       src={service.image}
                       alt={service.title}
                       loading="lazy"
-                      className="w-full h-full object-cover transition-transform duration-[240ms] ease-out group-hover:scale-[1.02]"
+                      className="sm:absolute sm:inset-0 w-full h-full object-cover object-center transition-transform duration-[240ms] ease-out group-hover:scale-[1.02]"
                     />
                   </div>
 
                   {/* Content */}
-                  <div className="w-full sm:w-[64%] lg:w-[64%] p-4 sm:p-4.5 lg:p-4 xl:p-5 flex flex-col justify-between flex-grow">
+                  <div className="w-full sm:w-[58%] p-4 sm:p-5 flex flex-col justify-between flex-grow">
                     <div>
                       <h3
                         className="text-[16px] sm:text-[17px] lg:text-[17px] xl:text-[18px] font-semibold text-[#1A3326] group-hover:text-[#063925] transition-colors leading-snug mb-1.5"

@@ -36,23 +36,17 @@ export const CORE_TRAINING_SERVICES = [
   '/service/commodity-currency'
 ];
 
-// 4. Educational Blog Guides (14 URLs)
+// 4. Educational Blog Guides (8 Evergreen URLs)
 // Verified from src/blogData.js
 export const BLOG_PAGES = [
-  '/blog/new-stock-market-batch-starting-after-diwali-nagpur',
-  '/blog/why-attend-free-demo-classes-stock-market-nagpur',
-  '/blog/psychology-of-disciplined-trading-asma-podcast-insights',
-  '/blog/education-first-predictions-never-asma',
-  '/blog/live-market-training-stock-market-nagpur',
   '/blog/how-to-learn-stock-market-in-nagpur',
-  '/blog/1-percent-risk-rule-stock-market-trading',
   '/blog/understanding-candlestick-patterns',
-  '/blog/risk-management-strategies-intraday',
-  '/blog/long-term-investing-vs-speculation',
+  '/blog/1-percent-risk-rule-stock-market-trading',
+  '/blog/live-market-training-stock-market-nagpur',
   '/blog/demystifying-futures-and-options',
   '/blog/top-financial-ratios-fundamental-analysis',
-  '/blog/psychology-of-successful-trading',
-  '/blog/about-advait-stock-market-academy'
+  '/blog/long-term-investing-vs-speculation',
+  '/blog/why-attend-free-demo-classes-stock-market-nagpur'
 ];
 
 // 5. Services Flagged for SEBI / IRDAI Compliance Review (10 URLs)

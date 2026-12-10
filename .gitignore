@@ -37,4 +37,5 @@ docs/
 
 # Large raw demo camera originals (use optimized .mp4 & .webp instead)
 public/free demo class/*.MOV
+public/free demo class/*.mov
 public/free demo class/*.png
