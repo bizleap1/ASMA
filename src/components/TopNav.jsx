@@ -305,6 +305,8 @@ const TopNav = () => {
               <img
                 src={isDarkContent ? "/logo-dark.png" : "/logo.png"}
                 alt="Advait Stock Market Academy Logo"
+                fetchPriority="high"
+                decoding="async"
                 className={`flex-none w-auto object-contain transition-[height] duration-200 ease-out origin-left scale-100 will-change-transform ${
                   !isAtTop ? 'h-[52px] sm:h-[58px] lg:h-[74px] xl:h-[78px]' : 'h-[64px] sm:h-[76px] md:h-[88px] lg:h-[98px] xl:h-[108px]'
                 }`}
