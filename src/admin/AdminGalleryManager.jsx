@@ -5,6 +5,25 @@ import { toast, showConfirm } from '../utils/notification';
 import { defaultGalleryItems, defaultHomeGalleryItems } from '../galleryData';
 
 const STORAGE_KEY = 'asma_gallery_items';
+const FULL_SYNC_FLAG = 'asma_gallery_full_synced_v1';
+
+const isVideoItem = (item) =>
+  item?.media_type === 'video' || Boolean(item?.url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(item.url));
+
+const toDbPayload = (item, index) => ({
+  title: item.title || 'ASMA Activity',
+  description: item.description || '',
+  alt_text: item.alt_text || item.title || 'Advait Stock Market Academy Nagpur',
+  media_type: item.media_type || (isVideoItem(item) ? 'video' : 'photo'),
+  url: item.url,
+  thumbnail_url: item.thumbnail_url || '',
+  show_on_homepage: Boolean(item.show_on_homepage),
+  show_on_gallery: item.show_on_gallery !== false,
+  homepage_order: item.homepage_order ?? index,
+  gallery_order: item.gallery_order ?? index,
+  orientation: item.orientation || 'landscape',
+  status: item.status || 'published',
+});
 
 const AdminGalleryManager = () => {
   const [items, setItems] = useState([]);
@@ -44,6 +63,50 @@ const AdminGalleryManager = () => {
     fetchGalleryItems();
   }, []);
 
+  const syncMissingDefaults = async (existingRows, { silent = false } = {}) => {
+    const existingUrls = new Set((existingRows || []).map((r) => r.url));
+    const missing = defaultGalleryItems
+      .filter((item) => item?.url && !existingUrls.has(item.url))
+      .map((item, idx) => toDbPayload(item, (existingRows?.length || 0) + idx));
+
+    if (missing.length === 0) {
+      if (!silent) toast.success('All website photos and videos are already synced in Admin.');
+      return existingRows || [];
+    }
+
+    const { data: inserted, error: insertError } = await supabase
+      .from('gallery_items')
+      .insert(missing)
+      .select('*');
+
+    if (insertError) throw insertError;
+
+    const merged = [...(existingRows || []), ...(inserted || [])].sort(
+      (a, b) =>
+        (a.gallery_order ?? 999) - (b.gallery_order ?? 999) ||
+        new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    );
+    if (!silent) {
+      toast.success(`Synced ${inserted?.length || missing.length} site photos & videos into Admin!`);
+    }
+    return merged;
+  };
+
+  const handleManualSync = async () => {
+    try {
+      setLoading(true);
+      const merged = await syncMissingDefaults(items, { silent: false });
+      saveToLocalFallback(merged);
+      try {
+        localStorage.setItem(FULL_SYNC_FLAG, 'true');
+      } catch (_) {}
+    } catch (err) {
+      toast.error('Sync failed: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const fetchGalleryItems = async () => {
     try {
       setLoading(true);
@@ -70,12 +133,19 @@ const AdminGalleryManager = () => {
         }
       } else {
         setUsingFallback(false);
-        if (!data || data.length === 0) {
-          // If database is empty, initialize with default ASMA authentic items
-          setItems(defaultGalleryItems);
-        } else {
-          setItems(data);
+        let finalItems = data || [];
+        const alreadySynced = typeof window !== 'undefined' && localStorage.getItem(FULL_SYNC_FLAG) === 'true';
+
+        if (!alreadySynced) {
+          try {
+            finalItems = await syncMissingDefaults(finalItems, { silent: true });
+            localStorage.setItem(FULL_SYNC_FLAG, 'true');
+          } catch (syncErr) {
+            console.warn('Auto-sync of default gallery items skipped:', syncErr.message);
+          }
         }
+
+        saveToLocalFallback(finalItems);
       }
     } catch (err) {
       console.warn('Error fetching gallery items:', err);
@@ -265,6 +335,64 @@ const AdminGalleryManager = () => {
     }
   };
 
+  // Direct Video Upload Handler (Supabase Storage: gallery-videos)
+  const handleVideoUpload = async (e) => {
+    try {
+      if (!e.target.files || e.target.files.length === 0) return;
+      const file = e.target.files[0];
+
+      const validTypes = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+      const hasValidExt = /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
+      if (!validTypes.includes(file.type) && !hasValidExt) {
+        toast.error('Please upload a valid video file (MP4, WebM, or MOV).');
+        return;
+      }
+
+      if (file.size > 50 * 1024 * 1024) {
+        toast.error('Video size must be smaller than 50MB.');
+        return;
+      }
+
+      setUploading(true);
+      const fileExt = (file.name.split('.').pop() || 'mp4').toLowerCase();
+      const cleanFileName = `video_${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
+      const filePath = `gallery/${cleanFileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('gallery-videos')
+        .upload(filePath, file, {
+          cacheControl: '3600',
+          upsert: false,
+          contentType: file.type || 'video/mp4'
+        });
+
+      if (uploadError) {
+        toast.error(
+          uploadError.message?.toLowerCase().includes('bucket')
+            ? 'Video storage bucket "gallery-videos" not found. Please run update_gallery_video_storage.sql in Supabase SQL Editor.'
+            : `Video upload failed: ${uploadError.message}`
+        );
+        return;
+      }
+
+      const { data } = supabase.storage.from('gallery-videos').getPublicUrl(filePath);
+      if (data?.publicUrl) {
+        const publicVideoUrl = data.publicUrl;
+        setFormData((prev) => ({
+          ...prev,
+          media_type: 'video',
+          url: publicVideoUrl,
+          title: prev.title || file.name.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ')
+        }));
+        toast.success('Video uploaded to Supabase Cloud Storage!');
+      }
+    } catch (err) {
+      toast.error('Video upload failed: ' + err.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   // Open Add Modal
   const openAddModal = (type = 'photo') => {
     setActiveMediaTab(type);
@@ -287,12 +415,12 @@ const AdminGalleryManager = () => {
   // Open Edit Modal
   const openEditModal = (item) => {
     setEditingItem(item);
-    setActiveMediaTab(item.media_type || (item.url.toLowerCase().endsWith('.mp4') ? 'video' : 'photo'));
+    setActiveMediaTab(item.media_type || (isVideoItem(item) ? 'video' : 'photo'));
     setFormData({
       title: item.title || '',
       description: item.description || item.desc || '',
       alt_text: item.alt_text || '',
-      media_type: item.media_type || (item.url.toLowerCase().endsWith('.mp4') ? 'video' : 'photo'),
+      media_type: item.media_type || (isVideoItem(item) ? 'video' : 'photo'),
       url: item.url || '',
       thumbnail_url: item.thumbnail_url || '',
       show_on_homepage: item.show_on_homepage ?? false,
@@ -336,14 +464,14 @@ const AdminGalleryManager = () => {
             .eq('id', editingItem.id);
           if (error) throw error;
         } else {
-          const newOrder = items.length;
+          const nowIso = new Date().toISOString();
           const { error } = await supabase
             .from('gallery_items')
             .insert([{
               ...payload,
-              homepage_order: formData.show_on_homepage ? items.filter(i => i.show_on_homepage).length : newOrder,
-              gallery_order: newOrder,
-              created_at: new Date().toISOString()
+              homepage_order: 0,
+              gallery_order: 0,
+              created_at: nowIso
             }]);
           if (error) throw error;
         }
@@ -358,8 +486,8 @@ const AdminGalleryManager = () => {
           {
             ...payload,
             id: 'gallery_' + Date.now(),
-            homepage_order: items.filter(i => i.show_on_homepage).length,
-            gallery_order: items.length,
+            homepage_order: 0,
+            gallery_order: 0,
             created_at: new Date().toISOString()
           },
           ...items
@@ -381,7 +509,7 @@ const AdminGalleryManager = () => {
 
   // Filtered Media List for Admin Library
   const filteredItems = items.filter((item) => {
-    const isVideo = item.media_type === 'video' || item.url?.toLowerCase().endsWith('.mp4');
+    const isVideo = isVideoItem(item);
     
     // Type Filter
     if (filterType === 'photo' && isVideo) return false;
@@ -403,8 +531,8 @@ const AdminGalleryManager = () => {
   });
 
   // Calculate quick stats
-  const photoCount = items.filter((i) => i.media_type !== 'video' && !i.url?.toLowerCase().endsWith('.mp4')).length;
-  const videoCount = items.filter((i) => i.media_type === 'video' || i.url?.toLowerCase().endsWith('.mp4')).length;
+  const photoCount = items.filter((i) => !isVideoItem(i)).length;
+  const videoCount = items.filter((i) => isVideoItem(i)).length;
   const homeCount = items.filter((i) => i.show_on_homepage && i.status === 'published').length;
   const galleryCount = items.filter((i) => i.show_on_gallery && i.status === 'published').length;
   const draftCount = items.filter((i) => i.status === 'draft').length;
@@ -453,6 +581,15 @@ const AdminGalleryManager = () => {
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
+          <button
+            onClick={handleManualSync}
+            disabled={loading}
+            title="Sync any missing website photos and videos into Admin"
+            className="px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            <span>Sync Site Media</span>
+          </button>
+
           <button
             onClick={() => setIsPreviewOpen(true)}
             className="px-4 py-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 font-bold text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
@@ -616,7 +753,7 @@ const AdminGalleryManager = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
           {filteredItems.map((item, index) => {
-            const isVideo = item.media_type === 'video' || item.url?.toLowerCase().endsWith('.mp4');
+            const isVideo = isVideoItem(item);
 
             return (
               <div
@@ -871,8 +1008,52 @@ const AdminGalleryManager = () => {
               ) : (
                 <div className="space-y-3">
                   <div>
+                    <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-2">
+                      Upload Video File (MP4, WebM, MOV • Max 50MB) <span className="text-red-500">*</span>
+                    </label>
+                    <div className="border-2 border-gray-300 border-dashed rounded-xl p-4 sm:p-5 text-center hover:border-[#166534] transition-colors bg-gray-50/50">
+                      {uploading ? (
+                        <div className="py-5 space-y-2">
+                          <div className="w-8 h-8 border-4 border-[#166534] border-t-transparent rounded-full animate-spin mx-auto" />
+                          <p className="text-xs text-gray-600 font-semibold">Uploading video to Supabase Storage...</p>
+                        </div>
+                      ) : formData.url ? (
+                        <div className="space-y-2.5">
+                          <video
+                            src={formData.url}
+                            controls
+                            muted
+                            playsInline
+                            className="h-36 w-auto max-w-full mx-auto rounded-lg bg-black"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setFormData(p => ({ ...p, url: '' }))}
+                            className="text-xs text-red-600 hover:underline font-semibold cursor-pointer"
+                          >
+                            Change / Remove Video
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="cursor-pointer block space-y-2">
+                          <svg className="w-10 h-10 text-gray-400 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                          </svg>
+                          <span className="text-xs font-bold text-[#166534] hover:underline block">Click to select video file from device</span>
+                          <span className="text-[11px] text-gray-400 block">Supports MP4, WebM, MOV (Max 50MB)</span>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v"
+                            onChange={handleVideoUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                  <div>
                     <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                      Video URL (MP4 / Web Video) <span className="text-red-500">*</span>
+                      Or Paste Video URL (Optional if uploaded above) <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -1044,11 +1225,11 @@ const AdminGalleryManager = () => {
                   <div className="text-xs font-bold text-gray-800 truncate">{formData.title || 'Selected Media'}</div>
                   <div className="text-[11px] text-gray-500 truncate">{formData.url}</div>
                   <label className="text-xs text-[#166534] font-bold hover:underline cursor-pointer mt-1 inline-block">
-                    Replace Media File
+                    {uploading ? 'Uploading...' : formData.media_type === 'video' ? 'Replace Video File' : 'Replace Media File'}
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handleFileUpload}
+                      accept={formData.media_type === 'video' ? 'video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v' : 'image/jpeg,image/png,image/webp'}
+                      onChange={formData.media_type === 'video' ? handleVideoUpload : handleFileUpload}
                       className="hidden"
                     />
                   </label>
@@ -1290,7 +1471,7 @@ const AdminGalleryManager = () => {
                         .filter(i => i.show_on_gallery && i.status === 'published')
                         .slice(0, 12)
                         .map((item, idx) => {
-                          const isVid = item.media_type === 'video' || item.url?.toLowerCase().endsWith('.mp4');
+                          const isVid = isVideoItem(item);
                           return (
                             <div key={idx} className="relative rounded overflow-hidden shadow-xs mb-3 bg-gray-100 break-inside-avoid">
                               {isVid ? (

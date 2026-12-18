@@ -3,7 +3,7 @@ import { Routes, Route, useLocation, Link, useParams, useNavigate } from 'react-
 import { Helmet } from 'react-helmet-async';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../supabaseClient';
-import { defaultGalleryItems, defaultHomeGalleryItems } from '../galleryData';
+import { defaultGalleryItems } from '../galleryData';
 import { blogPosts } from '../blogData';
 import shubhangiImg from '../assets/shubhangi.png';
 import krishnaImg from '../assets/krishna.png';
@@ -24,10 +24,10 @@ const GallerySection = ({ isGalleryPage = false }) => {
 
   const [items, setItems] = useState(() => {
     try {
-      const cached = localStorage.getItem('asma_admin_gallery_items');
+      const cached = localStorage.getItem('asma_gallery_items');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (_) {}
     return defaultGalleryItems;
@@ -40,13 +40,14 @@ const GallerySection = ({ isGalleryPage = false }) => {
         const { data, error } = await supabase
           .from('gallery_items')
           .select('*')
-          .eq('is_published', true)
-          .order('gallery_order', { ascending: true });
+          .eq('status', 'published')
+          .order('gallery_order', { ascending: true })
+          .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0 && isMounted) {
+        if (!error && Array.isArray(data) && isMounted) {
           setItems(data);
           try {
-            localStorage.setItem('asma_admin_gallery_items', JSON.stringify(data));
+            localStorage.setItem('asma_gallery_items', JSON.stringify(data));
           } catch (_) {}
         }
       } catch (err) {
@@ -222,45 +223,48 @@ const GallerySection = ({ isGalleryPage = false }) => {
     rawLandscapePhotos[19],
   ];
 
-  // Homepage items (Always at least 7 items for the approved 7-slot balanced grid)
+  const isPublishedItem = (it) => (it?.status ? it.status === 'published' : it?.is_published !== false);
+  const isVideoItem = (it) =>
+    it?.media_type === 'video' || Boolean(it?.url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(it.url));
+
+  // Homepage items (Strictly driven by published gallery_items with show_on_homepage = true)
   const homepageItems = useMemo(() => {
     const active = (items || [])
-      .filter((it) => it.is_published && it.show_on_homepage)
-      .sort((a, b) => (a.homepage_order ?? 999) - (b.homepage_order ?? 999));
+      .filter((it) => isPublishedItem(it) && it.show_on_homepage)
+      .sort(
+        (a, b) =>
+          (a.homepage_order ?? 999) - (b.homepage_order ?? 999) ||
+          new Date(b.created_at || 0) - new Date(a.created_at || 0)
+      );
 
-    if (active.length >= 7) return active.slice(0, 7);
-
-    // Fill remaining slots seamlessly from default set so 7-slot grid is never empty or broken
-    const existingUrls = new Set(active.map((x) => x.url));
-    const fillers = defaultHomeGalleryItems.filter((x) => !existingUrls.has(x.url));
-    return [...active, ...fillers].slice(0, 7);
+    return active.slice(0, 7);
   }, [items]);
 
   const displayItems = homepageItems;
 
-  // Gallery Page items (Respects show_on_gallery flag and filter category)
+  // Gallery Page items (Strictly driven by published gallery_items with show_on_gallery = true)
   const galleryPageItems = useMemo(() => {
     const active = (items || [])
-      .filter((it) => it.is_published && it.show_on_gallery)
-      .sort((a, b) => (a.gallery_order ?? 999) - (b.gallery_order ?? 999));
-
-    const source = active.length > 0 ? active : allGalleryList;
+      .filter((it) => isPublishedItem(it) && it.show_on_gallery)
+      .sort(
+        (a, b) =>
+          (a.gallery_order ?? 999) - (b.gallery_order ?? 999) ||
+          new Date(b.created_at || 0) - new Date(a.created_at || 0)
+      );
 
     if (filterCategory === 'Photos') {
-      const photos = source.filter((it) => {
-        const isVid = it.media_type === 'video' || (it.url && it.url.toLowerCase().endsWith('.mp4'));
+      return active.filter((it) => {
+        const isVid = it.media_type === 'video' || (it.url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(it.url));
         return !isVid;
       });
-      return photos.length > 0 ? photos : photoGalleryList;
     }
     if (filterCategory === 'Videos') {
-      const vids = source.filter((it) => {
-        const isVid = it.media_type === 'video' || (it.url && it.url.toLowerCase().endsWith('.mp4'));
+      return active.filter((it) => {
+        const isVid = it.media_type === 'video' || (it.url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(it.url));
         return isVid;
       });
-      return vids.length > 0 ? vids : videoGalleryList;
     }
-    return source;
+    return active;
   }, [items, filterCategory]);
 
   const currentGalleryList = isGalleryPage ? galleryPageItems : displayItems;
@@ -270,7 +274,7 @@ const GallerySection = ({ isGalleryPage = false }) => {
   // Autoplay Logic
   React.useEffect(() => {
     let interval;
-    if (isAutoPlaying) {
+    if (isAutoPlaying && filteredGallery.length > 0) {
       interval = setInterval(() => {
         setActiveImg((prevIndex) => (prevIndex + 1) % filteredGallery.length);
       }, 3500); // Automatically cycle every 3.5 seconds
@@ -401,7 +405,7 @@ const GallerySection = ({ isGalleryPage = false }) => {
             {/* Masonry Grid: 2 columns on mobile (360px-430px), 3 on lg, 4 on xl */}
             <div className="columns-2 lg:columns-3 xl:columns-4 gap-2.5 sm:gap-3.5 lg:gap-5">
               {paginatedGallery.map((item, i) => {
-                const isVideo = item.url.toLowerCase().endsWith('.mp4');
+                const isVideo = isVideoItem(item);
                 return (
                   <div
                     key={i}
@@ -481,7 +485,7 @@ const GallerySection = ({ isGalleryPage = false }) => {
               className="relative max-w-5xl max-h-[85vh] sm:max-h-[90vh] w-full flex flex-col items-center justify-center"
               onClick={(e) => e.stopPropagation()} // Prevent click from bubbling to backdrop
             >
-              {filteredGallery[activeImg].url.toLowerCase().endsWith('.mp4') ? (
+              {isVideoItem(filteredGallery[activeImg]) ? (
                 <video 
                   src={filteredGallery[activeImg].url} 
                   className="w-full h-auto max-h-[72vh] sm:max-h-[80vh] object-contain rounded-lg sm:rounded-xl shadow-2xl"
