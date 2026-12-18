@@ -6,6 +6,7 @@ import { defaultGalleryItems, defaultHomeGalleryItems } from '../galleryData';
 
 const STORAGE_KEY = 'asma_gallery_items';
 const FULL_SYNC_FLAG = 'asma_gallery_full_synced_v1';
+let gallerySyncLock = false;
 
 const isVideoItem = (item) =>
   item?.media_type === 'video' || Boolean(item?.url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(item.url));
@@ -134,14 +135,44 @@ const AdminGalleryManager = () => {
       } else {
         setUsingFallback(false);
         let finalItems = data || [];
+
+        // Auto-clean any duplicate URL rows caused by concurrent syncs
+        const seenUrls = new Set();
+        const duplicateIds = [];
+        const uniqueItems = [];
+        for (const row of finalItems) {
+          if (row?.url && seenUrls.has(row.url)) {
+            if (row.id) duplicateIds.push(row.id);
+          } else {
+            if (row?.url) seenUrls.add(row.url);
+            uniqueItems.push(row);
+          }
+        }
+        if (duplicateIds.length > 0) {
+          try {
+            const { error: delErr } = await supabase
+              .from('gallery_items')
+              .delete()
+              .in('id', duplicateIds);
+            if (!delErr) {
+              finalItems = uniqueItems;
+            }
+          } catch (dedupErr) {
+            console.warn('Duplicate cleanup skipped:', dedupErr.message);
+          }
+        }
+
         const alreadySynced = typeof window !== 'undefined' && localStorage.getItem(FULL_SYNC_FLAG) === 'true';
 
-        if (!alreadySynced) {
+        if (!alreadySynced && !gallerySyncLock) {
+          gallerySyncLock = true;
           try {
-            finalItems = await syncMissingDefaults(finalItems, { silent: true });
             localStorage.setItem(FULL_SYNC_FLAG, 'true');
+            finalItems = await syncMissingDefaults(finalItems, { silent: true });
           } catch (syncErr) {
             console.warn('Auto-sync of default gallery items skipped:', syncErr.message);
+          } finally {
+            gallerySyncLock = false;
           }
         }
 

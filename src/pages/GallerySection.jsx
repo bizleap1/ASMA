@@ -227,15 +227,27 @@ const GallerySection = ({ isGalleryPage = false }) => {
   const isVideoItem = (it) =>
     it?.media_type === 'video' || Boolean(it?.url && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(it.url));
 
+  const dedupeByUrl = (list) => {
+    const seen = new Set();
+    return (list || []).filter((it) => {
+      if (!it?.url) return false;
+      if (seen.has(it.url)) return false;
+      seen.add(it.url);
+      return true;
+    });
+  };
+
   // Homepage items (Strictly driven by published gallery_items with show_on_homepage = true)
   const homepageItems = useMemo(() => {
-    const active = (items || [])
-      .filter((it) => isPublishedItem(it) && it.show_on_homepage)
-      .sort(
-        (a, b) =>
-          (a.homepage_order ?? 999) - (b.homepage_order ?? 999) ||
-          new Date(b.created_at || 0) - new Date(a.created_at || 0)
-      );
+    const active = dedupeByUrl(
+      (items || [])
+        .filter((it) => isPublishedItem(it) && it.show_on_homepage)
+        .sort(
+          (a, b) =>
+            (a.homepage_order ?? 999) - (b.homepage_order ?? 999) ||
+            new Date(b.created_at || 0) - new Date(a.created_at || 0)
+        )
+    );
 
     return active.slice(0, 7);
   }, [items]);
@@ -244,13 +256,15 @@ const GallerySection = ({ isGalleryPage = false }) => {
 
   // Gallery Page items (Strictly driven by published gallery_items with show_on_gallery = true)
   const galleryPageItems = useMemo(() => {
-    const active = (items || [])
-      .filter((it) => isPublishedItem(it) && it.show_on_gallery)
-      .sort(
-        (a, b) =>
-          (a.gallery_order ?? 999) - (b.gallery_order ?? 999) ||
-          new Date(b.created_at || 0) - new Date(a.created_at || 0)
-      );
+    const active = dedupeByUrl(
+      (items || [])
+        .filter((it) => isPublishedItem(it) && it.show_on_gallery)
+        .sort(
+          (a, b) =>
+            (a.gallery_order ?? 999) - (b.gallery_order ?? 999) ||
+            new Date(b.created_at || 0) - new Date(a.created_at || 0)
+        )
+    );
 
     if (filterCategory === 'Photos') {
       return active.filter((it) => {
